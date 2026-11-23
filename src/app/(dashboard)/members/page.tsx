@@ -12,6 +12,7 @@ import Input from "@/components/ui/Input"
 import Modal from "@/components/ui/Modal"
 import { formatUGX, formatDate } from "@/lib/utils"
 import { ROLES } from "@/lib/constants"
+import { isCollectionAccount } from "@/lib/collection-accounts"
 
 interface Member {
   id: number
@@ -48,6 +49,10 @@ export default function MembersPage() {
   const [selectedMember, setSelectedMember] = useState<Member | null>(null)
   const [detailModalOpen, setDetailModalOpen] = useState(false)
   const [deleting, setDeleting] = useState<number | null>(null)
+  // The SACCO's own bank/collection accounts (KAFS-237/557/560) are hidden
+  // from this list by default so they are never mistaken for people or
+  // charged fees; this toggle reveals them for auditing.
+  const [showBankAccounts, setShowBankAccounts] = useState(false)
 
   const fetchMembers = useCallback(async () => {
     setLoading(true)
@@ -57,6 +62,7 @@ export default function MembersPage() {
         pageSize: String(PAGE_SIZE),
       })
       if (search) params.set("search", search)
+      if (showBankAccounts) params.set("includeSystem", "true")
 
       const res = await fetch(`/api/members?${params}`)
       if (res.ok) {
@@ -70,7 +76,7 @@ export default function MembersPage() {
     } finally {
       setLoading(false)
     }
-  }, [page, search])
+  }, [page, search, showBankAccounts])
 
   useEffect(() => {
     fetchMembers()
@@ -104,9 +110,20 @@ export default function MembersPage() {
     {
       key: "memberCode",
       header: "Code",
-      render: (item: Row) => (
-        <span className="font-mono text-xs font-semibold text-[var(--color-primary)]">{item.memberCode as string}</span>
-      ),
+      render: (item: Row) => {
+        const code = item.memberCode as string
+        const isBank = isCollectionAccount(code)
+        return (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="font-mono text-xs font-semibold text-[var(--color-primary)]">{code}</span>
+            {isBank && (
+              <span className="px-1.5 py-0.5 text-[10px] font-bold tracking-wide rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                BANK
+              </span>
+            )}
+          </span>
+        )
+      },
     },
     {
       key: "farmerName",
@@ -202,8 +219,8 @@ export default function MembersPage() {
       />
 
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
-        <div className="p-4 border-b border-gray-200 dark:border-gray-800">
-          <div className="relative max-w-sm">
+        <div className="p-4 border-b border-gray-200 dark:border-gray-800 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="relative max-w-sm w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
               type="text"
@@ -213,6 +230,21 @@ export default function MembersPage() {
               className="w-full pl-10 pr-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/50 focus:border-[var(--color-primary)] transition-colors"
             />
           </div>
+
+          {/* The 3 collection accounts are bank accounts, not people - off by
+              default so counts and fee runs never treat them as members. */}
+          <label
+            className="inline-flex items-center gap-2 cursor-pointer select-none text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 transition-colors"
+            title="Reveal KAFS-237 CHARITABLE FUND, KAFS-557 SERVICE FEE and KAFS-560 WITHDRAWAL FEE"
+          >
+            <input
+              type="checkbox"
+              checked={showBankAccounts}
+              onChange={(e) => setShowBankAccounts(e.target.checked)}
+              className="w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-[var(--color-primary)] focus:ring-[var(--color-primary)]/50 cursor-pointer"
+            />
+            Show bank accounts (3)
+          </label>
         </div>
 
         <Table
