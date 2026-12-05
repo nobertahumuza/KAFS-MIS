@@ -57,7 +57,9 @@ export async function POST() {
     for (const s of settings) {
       await prisma.appSetting.upsert({
         where: { settingKey: s.settingKey },
-        update: { settingValue: s.settingValue },
+        // Never overwrite existing values: a re-seed must not blank live
+        // SMTP/SMS credentials, the email_enabled flag or report recipients.
+        update: {},
         create: s,
       })
     }
@@ -130,7 +132,9 @@ export async function POST() {
     for (const s of smsSettings) {
       await prisma.smsSetting.upsert({
         where: { settingKey: s.settingKey },
-        update: { settingValue: s.settingValue },
+        // Never overwrite existing values: a re-seed must not blank live
+        // SMTP/SMS credentials, the email_enabled flag or report recipients.
+        update: {},
         create: s,
       })
     }
