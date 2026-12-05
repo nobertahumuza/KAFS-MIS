@@ -75,7 +75,9 @@ async function main() {
   for (const [key, value] of Object.entries(settings)) {
     await prisma.appSetting.upsert({
       where: { settingKey: key },
-      update: { settingValue: value },
+      // Never overwrite existing values: a re-seed must not blank the
+      // live SMTP password, email_enabled flag or report recipients.
+      update: {},
       create: { settingKey: key, settingValue: value },
     })
   }
