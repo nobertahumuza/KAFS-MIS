@@ -31,6 +31,10 @@
     {
       "path": "/api/cron/auto-repay",
       "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/test-alert",
+      "schedule": "0 0 30 2 *"
     }
   ]
 }
