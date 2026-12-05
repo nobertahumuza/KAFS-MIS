@@ -50,11 +50,17 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const alerted = await sendFailureAlert({
-    report: source === "env" ? "Test alert (env fallback)" : "Test alert (database config)",
-    error: `Intentional test fired at ${new Date().toISOString()} - no report is affected.`,
-    when: new Date().toISOString(),
-  })
+  const alerted = await sendFailureAlert(
+    {
+      report: source === "env" ? "Test alert (env fallback)" : "Test alert (database config)",
+      error: `Intentional test fired at ${new Date().toISOString()} - no report is affected.`,
+      when: new Date().toISOString(),
+    },
+    // forceEnv skips the database entirely, which is exactly what happens
+    // during an outage: getSmtpConfig() cannot read settings, so only the
+    // ALERT_SMTP_* environment variables can save the alert.
+    { forceEnv: source === "env" }
+  )
 
   return NextResponse.json({
     ok: alerted,
