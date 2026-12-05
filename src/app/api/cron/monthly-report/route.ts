@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma"
 import { excludeCollectionAccounts } from "@/lib/collection-accounts"
 import { getTotalSavingsBalance } from "@/lib/savings-totals"
 import { sendReportEmail, generateReportHTML } from "@/lib/email"
+import { withDbRetry } from "@/lib/db-retry"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
@@ -41,7 +42,8 @@ export async function GET(request: Request) {
       recentTransactions,
       savingsLedgerThisMonth,
       loanRepaymentsThisMonth,
-    ] = await Promise.all([
+    ] = await withDbRetry(() =>
+      Promise.all([
       // Bank accounts are not members - exclude them from the count.
       prisma.member.count({ where: excludeCollectionAccounts() }),
       prisma.member.count({
@@ -87,7 +89,8 @@ export async function GET(request: Request) {
         include: { loan: { select: { member: { select: { farmerName: true, memberCode: true } } } } },
         orderBy: { id: "desc" },
       }),
-    ])
+      ])
+    )
 
     const deposits = depositsResult._sum.amount || 0
     const withdrawals = withdrawalsResult._sum.amount || 0
@@ -147,11 +150,17 @@ export async function GET(request: Request) {
 
     const result = await sendReportEmail(`KAFS Monthly Report – ${monthName}`, html)
 
-    await prisma.auditTrail.create({
-      data: {
-        actionType: "SystemReport",
-        description: `Monthly report sent${result.success ? "" : " (failed: " + result.error + ")"}`,
-      },
+    // The email is already out at this point. If the audit write fails we
+    // must NOT throw: the outer catch would log a false failure.
+    await withDbRetry(() =>
+      prisma.auditTrail.create({
+        data: {
+          actionType: "SystemReport",
+          description: `Monthly report sent${result.success ? "" : " (failed: " + result.error + ")"}`,
+        },
+      })
+    ).catch((auditError) => {
+      console.error("Monthly report sent, but audit write failed:", auditError)
     })
 
     return NextResponse.json({
