@@ -34,7 +34,7 @@
     },
     {
       "path": "/api/cron/test-alert",
-      "schedule": "0 0 30 2 *"
+      "schedule": "0 0 29 2 *"
     }
   ]
 }
