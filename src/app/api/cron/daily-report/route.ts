@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma"
 import { excludeCollectionAccounts } from "@/lib/collection-accounts"
 import { sendReportEmail, generateReportHTML } from "@/lib/email"
 import { withDbRetry } from "@/lib/db-retry"
+import { sendFailureAlert } from "@/lib/alerts"
 
 export async function GET(request: NextRequest) {
   try {
@@ -166,6 +167,16 @@ export async function GET(request: NextRequest) {
       console.error("Daily report sent, but audit write failed:", auditError)
     })
 
+    // The report may have generated fine but been rejected by the mail
+    // server. That is a silent failure too - Vercel sees a 200, so alert.
+    if (!result.success) {
+      await sendFailureAlert({
+        report: "Daily report",
+        error: result.error || "Mail server rejected the report",
+        when: new Date().toISOString(),
+      })
+    }
+
     return NextResponse.json({
       message: result.success ? "Daily report sent successfully" : "Failed to send report",
       details: result.success ? undefined : result.error,
@@ -182,6 +193,14 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error("Daily report cron error:", error)
+    // Tell someone. Before this, a failure was only visible by reading the
+    // audit trail - which is how the 2026-12-02 database outage went
+    // unnoticed. Alerting must not depend on the database being up.
+    await sendFailureAlert({
+      report: "Daily report",
+      error,
+      when: new Date().toISOString(),
+    })
     await prisma.auditTrail
       .create({
         data: {
