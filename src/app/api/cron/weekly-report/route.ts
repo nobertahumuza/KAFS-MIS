@@ -4,6 +4,7 @@ import { excludeCollectionAccounts } from "@/lib/collection-accounts"
 import { getTotalSavingsBalance } from "@/lib/savings-totals"
 import { sendReportEmail, generateReportHTML } from "@/lib/email"
 import { withDbRetry } from "@/lib/db-retry"
+import { sendFailureAlert } from "@/lib/alerts"
 
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
@@ -157,6 +158,16 @@ export async function GET(request: Request) {
       console.error("Weekly report sent, but audit write failed:", auditError)
     })
 
+    // Rejected by the mail server is a silent failure too - Vercel sees a
+    // 200, so alert explicitly.
+    if (!result.success) {
+      await sendFailureAlert({
+        report: "Weekly report",
+        error: result.error || "Mail server rejected the report",
+        when: new Date().toISOString(),
+      })
+    }
+
     return NextResponse.json({
       message: result.success ? "Weekly report sent successfully" : "Failed to send report",
       details: result.success ? undefined : result.error,
@@ -173,6 +184,11 @@ export async function GET(request: Request) {
     })
   } catch (error) {
     console.error("Weekly report cron error:", error)
+    await sendFailureAlert({
+      report: "Weekly report",
+      error,
+      when: new Date().toISOString(),
+    })
     await prisma.auditTrail
       .create({
         data: {
