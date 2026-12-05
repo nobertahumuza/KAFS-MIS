@@ -35,27 +35,31 @@ interface AlertConfig {
   cc?: string
 }
 
-async function resolveConfig(): Promise<AlertConfig | null> {
+async function resolveConfig(forceEnv = false): Promise<AlertConfig | null> {
   // Step 1: live settings from the database.
-  try {
-    const rows = await prisma.appSetting.findMany()
-    const s: Record<string, string> = {}
-    rows.forEach((r) => {
-      s[r.settingKey] = r.settingValue || ""
-    })
-    if (s.email_user && s.email_password && s.report_recipients_to) {
-      return {
-        host: s.email_host || "smtp.gmail.com",
-        port: Number(s.email_port) || 465,
-        user: s.email_user,
-        pass: s.email_password,
-        from: s.email_from || s.email_user,
-        to: s.report_recipients_to,
-        cc: s.report_recipients_cc || undefined,
+  // forceEnv skips this so the fallback can be exercised on demand - without
+  // it there would be no way to prove the env path works before an outage.
+  if (!forceEnv) {
+    try {
+      const rows = await prisma.appSetting.findMany()
+      const s: Record<string, string> = {}
+      rows.forEach((r) => {
+        s[r.settingKey] = r.settingValue || ""
+      })
+      if (s.email_user && s.email_password && s.report_recipients_to) {
+        return {
+          host: s.email_host || "smtp.gmail.com",
+          port: Number(s.email_port) || 465,
+          user: s.email_user,
+          pass: s.email_password,
+          from: s.email_from || s.email_user,
+          to: s.report_recipients_to,
+          cc: s.report_recipients_cc || undefined,
+        }
       }
+    } catch {
+      // Database unreachable - that is precisely the case we must survive.
     }
-  } catch {
-    // Database unreachable - that is precisely the case we must survive.
   }
 
   // Step 2: environment fallback.
@@ -90,9 +94,12 @@ export interface ReportFailure {
  * Never throws. Returns true only when the alert was actually accepted
  * by the mail server, so callers can log the outcome.
  */
-export async function sendFailureAlert(failure: ReportFailure): Promise<boolean> {
+export async function sendFailureAlert(
+  failure: ReportFailure,
+  options: { forceEnv?: boolean } = {}
+): Promise<boolean> {
   try {
-    const config = await resolveConfig()
+    const config = await resolveConfig(options.forceEnv)
     if (!config) {
       console.error(
         `[alert] Cannot send failure alert - no SMTP config in database or environment. ${failure.report} failed: ${describe(failure.error)}`
