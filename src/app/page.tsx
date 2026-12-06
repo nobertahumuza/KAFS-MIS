@@ -1,29 +1,26 @@
-'use client'
+import { redirect } from "next/navigation"
+import { requireAuth } from "@/lib/auth"
 
-import { useEffect } from 'react'
-import { useRouter } from 'next/navigation'
-import { useSession } from 'next-auth/react'
-
-export default function HomePage() {
-  const { data: session, status } = useSession()
-  const router = useRouter()
-
-  useEffect(() => {
-    if (status === 'loading') return
-
-    if (session) {
-      router.replace('/dashboard')
-    } else {
-      router.replace('/login')
-    }
-  }, [session, status, router])
-
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950">
-      <div className="flex flex-col items-center gap-3">
-        <div className="w-10 h-10 border-4 border-[var(--color-gold)] border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm text-gray-500 dark:text-gray-400">Redirecting...</p>
-      </div>
-    </div>
-  )
+/**
+ * Root entry point for the MIS.
+ *
+ * This decides the destination on the SERVER, so the very first response a
+ * visitor receives is already a redirect to the right place:
+ *
+ *   anonymous  -> 307 /login        (the KAFS sign-in page)
+ *   signed in  -> 307 /dashboard
+ *
+ * It previously rendered a client-side spinner and redirected from a
+ * `useEffect` after hydration. That worked, but it cost an extra round trip
+ * and depended on JavaScript finishing before anyone saw the login form -
+ * which is exactly the wrong trade on the slow mobile connections SACCO
+ * staff use in the field. Doing it here means the login page is reached in a
+ * single hop, and it still works if scripts are blocked or still loading.
+ *
+ * `requireAuth()` redirects to /login when there is no session, so control
+ * only reaches the second redirect for authenticated users.
+ */
+export default async function HomePage() {
+  await requireAuth()
+  redirect("/dashboard")
 }
