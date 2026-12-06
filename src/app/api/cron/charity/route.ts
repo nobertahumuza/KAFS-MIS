@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { roundMoney } from "@/lib/loan-repayment"
 import { COLLECTION_ACCOUNT_CODES } from "@/lib/collection-accounts"
+import { sendFailureAlert } from "@/lib/alerts"
 
 export const maxDuration = 60
 
@@ -164,6 +165,23 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error("GET /api/cron/charity error:", error)
+    // Tell someone: this deducts money from member savings every month, so a
+    // failure cannot be left sitting unnoticed in the logs.
+    await sendFailureAlert({
+      report: "Charity deduction",
+      error,
+      when: new Date().toISOString(),
+    })
+    await prisma.auditTrail
+      .create({
+        data: {
+          actionType: "SystemReport",
+          description: `Charity deduction failed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        },
+      })
+      .catch(() => {})
     return NextResponse.json({ error: "Failed to process charity deductions" }, { status: 500 })
   }
 }
