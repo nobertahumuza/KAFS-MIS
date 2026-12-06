@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
+import { sendFailureAlert } from "@/lib/alerts"
 
 export const maxDuration = 60
 
@@ -22,6 +23,23 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error("POST /api/cron/interest error:", error)
+    // Tell someone: this job posts interest to member accounts, so a failure
+    // must not sit unnoticed in the logs until the next reconciliation.
+    await sendFailureAlert({
+      report: "Interest calculation",
+      error,
+      when: new Date().toISOString(),
+    })
+    await prisma.auditTrail
+      .create({
+        data: {
+          actionType: "SystemReport",
+          description: `Interest calculation failed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        },
+      })
+      .catch(() => {})
     return NextResponse.json({ error: "Failed to calculate interest" }, { status: 500 })
   }
 }
