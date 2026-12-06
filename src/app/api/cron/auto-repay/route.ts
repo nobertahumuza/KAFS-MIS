@@ -5,6 +5,7 @@ import { applyDepositToLoans } from "@/lib/loan-offset"
 import { smsLoanAutoRepay } from "@/lib/sms"
 import { notifyAutoRepay, createNotification } from "@/lib/notify"
 import { COLLECTION_ACCOUNT_CODES } from "@/lib/collection-accounts"
+import { sendFailureAlert } from "@/lib/alerts"
 
 export const maxDuration = 60
 
@@ -336,6 +337,23 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error("GET /api/cron/auto-repay error:", error)
+    // Tell someone: this moves member savings against loan balances, so a
+    // silent failure would leave loans wrongly outstanding.
+    await sendFailureAlert({
+      report: "Loan auto-repay",
+      error,
+      when: new Date().toISOString(),
+    })
+    await prisma.auditTrail
+      .create({
+        data: {
+          actionType: "SystemReport",
+          description: `Loan auto-repay failed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        },
+      })
+      .catch(() => {})
     return NextResponse.json({ error: "Failed to run auto-repay" }, { status: 500 })
   }
 }
