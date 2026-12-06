@@ -5,6 +5,7 @@ import { signIn } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { Eye, EyeOff, Loader2, User, Shield, Landmark, PiggyBank, Wallet, HandCoins, ChevronRight, Sparkles } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { readableAuthError } from "@/lib/auth-errors"
 
 export default function LoginPage() {
   const router = useRouter()
@@ -28,7 +29,14 @@ export default function LoginPage() {
       })
 
       if (result?.error) {
-        if (result.error === "Configuration") {
+        // Messages deliberately thrown by authorize() (the rate limiter) are
+        // marked and safe to show verbatim. Anything else - including an
+        // unexpected internal error - falls through to generic copy, so we
+        // never leak implementation detail to whoever is at this form.
+        const deliberate = readableAuthError(result.error)
+        if (deliberate) {
+          setError(deliberate)
+        } else if (result.error === "Configuration") {
           setError("Server configuration error. Please check that NEXTAUTH_SECRET and database are properly configured.")
         } else {
           setError("Invalid username or password.")
