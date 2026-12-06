@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { roundMoney } from "@/lib/loan-repayment"
 import { COLLECTION_ACCOUNT_CODES } from "@/lib/collection-accounts"
+import { sendFailureAlert } from "@/lib/alerts"
 
 // The run walks every active member, so give the function a full budget.
 export const maxDuration = 60
@@ -190,6 +191,23 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error("GET /api/cron/service-fees error:", error)
+    // Tell someone: this posts fees to member accounts, so a failure must not
+    // go unnoticed until someone reconciles the ledger.
+    await sendFailureAlert({
+      report: "Service fee collection",
+      error,
+      when: new Date().toISOString(),
+    })
+    await prisma.auditTrail
+      .create({
+        data: {
+          actionType: "SystemReport",
+          description: `Service fee collection failed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        },
+      })
+      .catch(() => {})
     return NextResponse.json({ error: "Failed to process service fees" }, { status: 500 })
   }
 }
