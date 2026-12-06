@@ -1,25 +1,58 @@
 import { PrismaClient } from "@prisma/client"
 import bcrypt from "bcryptjs"
+import { randomBytes } from "crypto"
 
 const prisma = new PrismaClient()
+
+/**
+ * Password for a user the seed is about to create for the first time.
+ *
+ * Set SEED_ADMIN_PASSWORD / SEED_CASHIER_PASSWORD / SEED_OFFICER_PASSWORD /
+ * SEED_TREASURER_PASSWORD in the environment to choose it explicitly
+ * (12+ characters). Otherwise a random one is generated and printed once, so
+ * a fresh install is never left with a published default password.
+ */
+function seedPasswordFor(username: string): string {
+  const envKey = `SEED_${username.toUpperCase()}_PASSWORD`
+  const fromEnv = process.env[envKey]
+  if (fromEnv && fromEnv.length >= 12) return fromEnv
+
+  console.warn(
+    `  ! ${envKey} is not set (or is under 12 characters) - using a generated password for "${username}".`
+  )
+  return randomBytes(18).toString("base64url")
+}
 
 async function main() {
   console.log("Seeding database...")
 
   // ── Users ──────────────────────────────────────────────
+  // This repository is PUBLIC. The old seed shipped well-known default
+  // passwords, i.e. a published working login for every SACCO that ran it.
+  // Passwords now come from SEED_<USERNAME>_PASSWORD in the environment, and
+  // are generated randomly when that is not set.
+  // The upserts below keep `update: {}`, so re-seeding NEVER changes the
+  // password of an account that already exists.
   const users = [
-    { fullName: "Admin", username: "admin", password: "admin123", role: "Admin" },
-    { fullName: "Florence", username: "cashier", password: "cashier123", role: "Cashier" },
-    { fullName: "Syrus", username: "officer", password: "officer123", role: "LoansOfficer" },
-    { fullName: "Ruth", username: "treasurer", password: "treasurer123", role: "Treasurer" },
+    { fullName: "Admin", username: "admin", role: "Admin" },
+    { fullName: "Florence", username: "cashier", role: "Cashier" },
+    { fullName: "Syrus", username: "officer", role: "LoansOfficer" },
+    { fullName: "Ruth", username: "treasurer", role: "Treasurer" },
   ]
 
   for (const u of users) {
-    const hashed = await bcrypt.hash(u.password, 10)
-    await prisma.user.upsert({
+    const existing = await prisma.user.findUnique({
       where: { username: u.username },
-      update: {},
-      create: {
+    })
+    if (existing) {
+      console.log(`  ✓ User: ${u.username} (${u.role}) - already exists, password untouched`)
+      continue
+    }
+
+    const password = seedPasswordFor(u.username)
+    const hashed = await bcrypt.hash(password, 10)
+    await prisma.user.create({
+      data: {
         fullName: u.fullName,
         username: u.username,
         password: hashed,
@@ -27,7 +60,9 @@ async function main() {
         status: "Active",
       },
     })
-    console.log(`  ✓ User: ${u.username} / ${u.password} (${u.role})`)
+    console.log(`  ✓ Created user: ${u.username} (${u.role})`)
+    // Printed once, only for a brand-new account, so the operator can sign in.
+    console.log(`      password: ${password}`)
   }
 
   // ── Account Types ──────────────────────────────────────
@@ -50,9 +85,8 @@ async function main() {
     savings_interest_threshold: "500000",
     withdrawal_fee: "500",
     // EgoSMS Configuration
+    // API credentials are deliberately absent - see the env block below.
     sms_provider: "EgoSMS",
-    sms_api_key: "nobtechworld",
-    sms_api_secret: "9da115d9939022ecd051cdfd29b6982f8357c1e0c48a0b95",
     sms_sender_id: "KAFS",
     sms_base_url: "https://comms.egosms.co/api/v1/plain/",
     sms_enabled: "true",
@@ -70,6 +104,22 @@ async function main() {
     report_daily_enabled: "true",
     report_weekly_enabled: "true",
     report_monthly_enabled: "true",
+  }
+
+  // EgoSMS credentials come from the environment only. This repo is public,
+  // so a committed value is a leaked credential (the old seed shipped the
+  // live API secret). When they are absent we simply skip those two keys -
+  // the `update: {}` below means a re-seed never overwrites a value that is
+  // already configured, so live SMS keeps working either way.
+  const smsApiKey = process.env.SMS_API_KEY
+  const smsApiSecret = process.env.SMS_API_SECRET
+  if (smsApiKey && smsApiSecret) {
+    settings.sms_api_key = smsApiKey
+    settings.sms_api_secret = smsApiSecret
+  } else {
+    console.warn(
+      "  ! SMS_API_KEY / SMS_API_SECRET not set - SMS credentials not seeded (configure them in the admin UI)."
+    )
   }
 
   for (const [key, value] of Object.entries(settings)) {
