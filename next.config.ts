@@ -9,7 +9,11 @@ const nextConfig: NextConfig = {
   },
   env: {
     NEXTAUTH_URL: process.env.NEXTAUTH_URL || 'http://localhost:3000',
-    NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET || 'a48c993ad3e3f99198df3895038fbd7febde4ea266a0c55ed8c8f0c93a518bdf',
+    // NOTE: never put a NEXTAUTH_SECRET fallback here. This repo is public, so
+    // a hardcoded fallback would be a published session-signing key: anyone
+    // could forge an admin JWT. The value now comes only from the environment
+    // (set in Vercel). If it is missing, NextAuth fails loudly instead of
+    // silently signing with a known constant.
   },
 }
 
