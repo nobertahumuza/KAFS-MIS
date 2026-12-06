@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
 import { smsLoanFine } from "@/lib/sms"
+import { sendFailureAlert } from "@/lib/alerts"
 
 export const maxDuration = 60
 
@@ -114,6 +115,24 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error("POST /api/cron/penalties error:", error)
+    // Tell someone. This job moves real money, so a silent failure here is a
+    // silent failure in members' accounts - alerting must not depend on the
+    // database being reachable (see lib/alerts.ts).
+    await sendFailureAlert({
+      report: "Penalty calculation",
+      error,
+      when: new Date().toISOString(),
+    })
+    await prisma.auditTrail
+      .create({
+        data: {
+          actionType: "SystemReport",
+          description: `Penalty calculation failed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        },
+      })
+      .catch(() => {})
     return NextResponse.json({ error: "Failed to calculate penalties" }, { status: 500 })
   }
 }
