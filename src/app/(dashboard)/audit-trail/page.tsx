@@ -34,6 +34,9 @@ interface UsersList {
   username: string
 }
 
+// Every value the API actually writes. The list used to stop at the manual
+// actions, so anything produced by the schedulers (reports, deductions) or by
+// the security layer could not be filtered for.
 const ACTION_TYPES = [
   "CREATE",
   "UPDATE",
@@ -46,6 +49,18 @@ const ACTION_TYPES = [
   "REPAY",
   "WITHDRAW",
   "DEPOSIT",
+  "SECURITY",
+  "SystemReport",
+  "LoanDisbursement",
+  "LoanRepayment",
+  "LoanAutoRepay",
+  "LoanWriteOff",
+  "LoanUpdated",
+  "LoanDeleted",
+  "CharityDeduction",
+  "ServiceFeeCollection",
+  "MemberDelete",
+  "YearEndClose",
 ]
 
 export default function AuditTrailPage() {
