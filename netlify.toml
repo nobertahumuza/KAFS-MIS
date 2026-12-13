@@ -1,0 +1,26 @@
+# Netlify configuration for the KAFS SACCO MIS (Next.js 15).
+#
+# Netlify detects Next.js automatically and installs its Next.js Runtime, so
+# there is no plugin entry to maintain here. The settings below are the ones
+# that matter for a reproducible build.
+#
+# Full runbook: docs/DEPLOYMENT.md
+
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "20"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+# The scheduled cron wrappers live here. (Netlify's default, stated explicitly
+# so a later framework plugin change cannot silently move them.)
+[functions]
+  directory = "netlify/functions"
+
+# `netlify dev` (Netlify CLI) proxies to the local Next.js dev server.
+[dev]
+  command = "npm run dev"
+  targetPort = 3000
+  port = 8888

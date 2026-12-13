@@ -1,5 +1,9 @@
 generator client {
   provider = "prisma-client-js"
+  // "native" keeps local development working on Windows/macOS/Linux.
+  // "rhel-openssl-3.0.x" is the engine Netlify Functions (AWS Lambda,
+  // OpenSSL 3) load at runtime, so it must be generated during the build.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {

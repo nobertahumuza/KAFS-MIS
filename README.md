@@ -1,43 +1,166 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# KAFS SACCO Management System
 
-## Backups & disaster recovery
+A management information system for **Kataho SACCO**, built with Next.js 15
+(App Router), Prisma and PostgreSQL. It covers members, savings, shares, loans
+and loan applications, treasury / general ledger, reports, SMS, membership fees,
+fixed and joint accounts, and a member self-service portal.
 
-The database (members, NINs, loans, savings) is dumped nightly, encrypted
-with AES-256, verified, and pushed to a private repository by GitHub Actions.
-Setup, restore runbook and the quarterly restore test are documented in
-[`docs/BACKUP.md`](docs/BACKUP.md).
+| | |
+|---|---|
+| **Live site** | <https://kafs-mis.netlify.app> |
+| **Source code** | <https://github.com/nobertahumuza/KAFS-MIS> |
+| **Hosting** | Netlify (Next.js Runtime) — auto-deploys `main` |
+| **Database** | PostgreSQL (Neon) |
+| **Backups** | Nightly AES-256 dumps — see [docs/BACKUP.md](docs/BACKUP.md) |
+| **Deployment runbook** | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
+| **Contributing** | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-## Getting Started
+## Stack
 
-First, run the development server:
+| Layer | Technology |
+|---|---|
+| Framework | Next.js 15 (App Router, React 19, TypeScript) |
+| Styling | Tailwind CSS 4 |
+| Auth | NextAuth 4 (credentials, JWT sessions) |
+| ORM / DB | Prisma 6 / PostgreSQL |
+| Reports | jsPDF + jsPDF-AutoTable, Recharts |
+| Email / SMS | Nodemailer (SMTP), SMS provider via `src/lib/sms.ts` |
+| File storage | S3-compatible bucket (R2 / B2 / S3 / MinIO) |
+| Scheduling | Netlify scheduled functions (`netlify/functions/`) |
+
+## Local development
+
+Requirements: **Node.js 20** (see `.nvmrc`), npm, and a PostgreSQL database
+(local Postgres or a free Neon project).
 
 ```bash
+# 1. install dependencies (postinstall also runs `prisma generate`)
+npm install
+
+# 2. create your env file and fill in DATABASE_URL + NEXTAUTH_SECRET
+cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
+
+# 3. create the schema and seed the first users/settings
+npm run db:push               # or: npm run db:migrate:deploy to apply migrations
+npm run db:seed
+
+# 4. start the dev server
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open <http://localhost:3000> and sign in with the seeded account (see
+`prisma/seed.ts`; change its password immediately in a real environment).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Generate a strong session secret with:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
 
-## Learn More
+### Environment variables
 
-To learn more about Next.js, take a look at the following resources:
+The full list with comments lives in [`.env.example`](.env.example). Minimum
+for local development:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Variable | Required | Purpose |
+|---|---|---|
+| `DATABASE_URL` | yes | PostgreSQL connection string |
+| `NEXTAUTH_SECRET` | yes | Signs session JWTs — no fallback exists, by design |
+| `NEXTAUTH_URL` | yes | `http://localhost:3000` locally, the public URL in production |
+| `CRON_SECRET` | production | Bearer token the scheduled functions send to `/api/cron/*` |
+| `SMTP_*`, `ALERT_*` | optional | Email reports and failure alerts |
+| `S3_*` | production | Member-document uploads |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Scripts
 
-## Deploy on Vercel
+| Script | What it does |
+|---|---|
+| `npm run dev` | Start Next.js in development |
+| `npm run build` | Production build |
+| `npm start` | Serve the production build |
+| `npm run lint` | ESLint (`next/core-web-vitals` + TypeScript rules) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run db:push` | Push the Prisma schema (scratch/dev databases) |
+| `npm run db:migrate:deploy` | Apply committed migrations (production) |
+| `npm run db:seed` | Seed users, account types and settings |
+| `npm run db:studio` | Open Prisma Studio |
+| `npm run db:backfill-principal` | Backfill `outstanding_principal` on old loans |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Scheduling (cron jobs)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The nightly reports and money-moving jobs run as **Netlify scheduled
+functions**, one per route, in [`netlify/functions/`](netlify/functions/):
+
+| Function | Schedule (UTC) | Calls |
+|---|---|---|
+| `daily-report.mjs` | `55 14 * * *` | `/api/cron/daily-report` |
+| `weekly-report.mjs` | `5 18 * * 1` | `/api/cron/weekly-report` |
+| `monthly-report.mjs` | `10 18 1 * *` | `/api/cron/monthly-report` |
+| `penalties.mjs` | `0 15 * * *` | `/api/cron/penalties` |
+| `interest.mjs` | `0 16 * * *` | `/api/cron/interest` |
+| `service-fees.mjs` | `0 18 * * *` | `/api/cron/service-fees` |
+| `charity.mjs` | `0 19 * * *` | `/api/cron/charity` |
+| `auto-repay.mjs` | `0 7 * * *` | `/api/cron/auto-repay` |
+
+They authenticate with `CRON_SECRET`. Netlify caps a scheduled run at 30
+seconds; the jobs are idempotent (each checks for an existing row before
+posting), so a run that stops part-way is completed by the next one. The
+old Vercel cron definitions were moved to
+[`docs/legacy-vercel.json`](docs/legacy-vercel.json) so the legacy Vercel
+project can no longer run the same money-moving jobs a second time. See
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Project structure
+
+```
+src/
+  app/
+    (auth)/            login / password screens
+    (dashboard)/       staff screens (members, savings, loans, treasury, reports…)
+    member-portal/     member self-service
+    api/               route handlers (mirrors the screens + cron + upload)
+  components/          shared UI (layout, tables, forms, charts)
+  lib/                 auth, prisma, money math, SMS/email, storage, helpers
+  middleware.ts        session guard for every page/API route
+prisma/
+  schema.prisma        data model
+  migrations/          committed SQL migrations
+  seed.ts              first users / settings
+netlify/
+  functions/           scheduled cron wrappers
+  lib/run-cron.mjs     shared cron helper
+docs/                  backup + deployment runbooks
+```
+
+## Roles
+
+Defined in `src/lib/constants.ts`:
+
+- **Admin** — everything, including users, settings and deletions
+- **Cashier** — members, savings, shares, transactions, fees, SMS
+- **LoansOfficer** — loans, applications, advances, repayment schedule
+- **Treasurer** — accounts, treasury, GL, journal entries, reports
+
+The sidebar hides links by role, and a few sensitive API routes check roles.
+**Enforcing role checks on every mutating API route is still an open hardening
+item** — do not assume the UI hiding is protection (see the note below).
+
+## Hardening backlog (known gaps)
+
+Useful to know before extending the system:
+
+1. **Authorization** — most write APIs only require a valid session, not a
+   specific role (e.g. `POST/PATCH /api/users`, `PUT /api/settings`). Add a
+   shared `requireRole()` guard to every mutating route.
+2. **Money types** — amounts/balances are Prisma `Float`; migrate to `Decimal`
+   (or integer minor units) for ledger accuracy.
+3. **Tests** — there is no automated test suite yet; prioritise loan
+   amortisation, interest accrual, penalties, savings totals and GL posting.
+4. **Portal auth** — member portal uses `memberCode + phone`; replace with a
+   real session (there is a `TODO(portal-sessions)` in `middleware.ts`).
+
+## Docs
+
+- [Deployment & hosting](docs/DEPLOYMENT.md)
+- [Backup & restore runbook](docs/BACKUP.md)
+- [Contributing](CONTRIBUTING.md)

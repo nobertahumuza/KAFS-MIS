@@ -20,11 +20,12 @@ import { getToken } from "next-auth/jwt"
  *                                    trust model)
  *      TODO(portal-sessions): give portal members a real session token and
  *      remove both portal allowlists.
- *  - "/api/cron/*"                   Vercel cron jobs. Enforced only once
- *                                    CRON_SECRET is configured, so the
- *                                    existing schedule keeps working; set
- *                                    CRON_SECRET in the environment to start
- *                                    rejecting anonymous triggers.
+ *  - "/api/cron/*"                   Scheduled jobs (Netlify functions in
+ *                                    netlify/functions call these routes).
+ *                                    Calls are accepted anonymously only
+ *                                    while CRON_SECRET is unset. Set
+ *                                    CRON_SECRET in production so only the
+ *                                    scheduler can trigger them.
  */
 
 const PUBLIC_PAGES = new Set(["/", "/login", "/unauthorized", "/member-portal"])

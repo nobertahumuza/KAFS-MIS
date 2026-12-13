@@ -12,7 +12,7 @@ const nextConfig: NextConfig = {
     // NOTE: never put a NEXTAUTH_SECRET fallback here. This repo is public, so
     // a hardcoded fallback would be a published session-signing key: anyone
     // could forge an admin JWT. The value now comes only from the environment
-    // (set in Vercel). If it is missing, NextAuth fails loudly instead of
+    // (set in Netlify). If it is missing, NextAuth fails loudly instead of
     // silently signing with a known constant.
   },
 }

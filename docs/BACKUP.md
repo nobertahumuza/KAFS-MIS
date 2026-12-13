@@ -143,10 +143,11 @@ copy for 3-2-1.
 
 Uploads go through `src/app/api/upload` → `src/lib/storage.ts`, which writes
 to any S3-compatible store. In production, if `S3_*` is not configured the
-endpoint returns **503** (rather than silently writing to Vercel's ephemeral
-filesystem). Local development falls back to `public/uploads/`.
+endpoint returns **503** (rather than silently writing to the hosting
+platform's ephemeral filesystem). Local development falls back to
+`public/uploads/`.
 
-Configure in Vercel → Settings → Environment variables:
+Configure in Netlify → **Site configuration → Environment variables**:
 
 | Var | Example (Cloudflare R2) |
 |---|---|
