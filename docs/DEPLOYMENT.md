@@ -54,6 +54,7 @@ Netlify Next.js Runtime
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | Gmail SMTP | Report delivery |
 | `REPORT_RECIPIENTS_TO` / `_CC` | comma-separated | Report recipients |
 | `ALERT_SMTP_*`, `ALERT_TO`, `ALERT_CC` | | Fallback alerting while the DB is down |
+| `SIGN_IN_NOTIFY_*` (see [SIGN-IN-NOTIFICATIONS.md](SIGN-IN-NOTIFICATIONS.md)) | `SIGN_IN_NOTIFY_TOKEN` = random string | Sign-in alert emails + the mobile app's reporting endpoint (optional; feature works from the Settings UI alone) |
 | `S3_ENDPOINT` / `S3_REGION` / `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` / `S3_PUBLIC_URL` | R2/B2/S3 | Member document uploads; uploads return 503 when unset |
 | `SITE_URL` | `https://kafs-mis.netlify.app` | Optional override for cron base URL |
 

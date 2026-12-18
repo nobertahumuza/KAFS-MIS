@@ -1,13 +1,13 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { Settings, Save, MessageSquare, Mail } from "lucide-react"
+import { Settings, Save, MessageSquare, Mail, ShieldCheck } from "lucide-react"
 import PageHeader from "@/components/ui/PageHeader"
 import Button from "@/components/ui/Button"
 import Input from "@/components/ui/Input"
 import { Card } from "@/components/ui/Card"
 
-type Tab = "app" | "sms" | "email"
+type Tab = "app" | "sms" | "email" | "security"
 
 export default function SettingsPage() {
   const [tab, setTab] = useState<Tab>("app")
@@ -43,6 +43,13 @@ export default function SettingsPage() {
   const [testSmsLoading, setTestSmsLoading] = useState(false)
   const [testEmailLoading, setTestEmailLoading] = useState(false)
 
+  // Sign-in alert settings
+  const [signInNotifyEnabled, setSignInNotifyEnabled] = useState(true)
+  const [signInNotifyFailed, setSignInNotifyFailed] = useState(false)
+  const [signInNotifyRecipient, setSignInNotifyRecipient] = useState("")
+  const [signInNotifyFullIp, setSignInNotifyFullIp] = useState(false)
+  const [testAlertLoading, setTestAlertLoading] = useState(false)
+
   const fetchSettings = useCallback(async () => {
     setLoading(true)
     try {
@@ -74,6 +81,13 @@ export default function SettingsPage() {
         setEmailEnabled(s.email_enabled === "true")
         setReportRecipientsTo(s.report_recipients_to || "")
         setReportRecipientsCc(s.report_recipients_cc || "")
+
+        // Absent keys mean "use the default": enabled, no failed-sign-in
+        // mails, no dedicated recipient (falls back to report recipients).
+        setSignInNotifyEnabled(s.signin_notify_enabled !== "false")
+        setSignInNotifyFailed(s.signin_notify_failed_enabled === "true")
+        setSignInNotifyRecipient(s.signin_notify_recipient || "")
+        setSignInNotifyFullIp(s.signin_notify_full_ip === "true")
       }
     } catch (err) {
       console.error("Failed to fetch settings:", err)
@@ -115,6 +129,11 @@ export default function SettingsPage() {
         settings.email_enabled = String(emailEnabled)
         settings.report_recipients_to = reportRecipientsTo
         settings.report_recipients_cc = reportRecipientsCc
+      } else if (tab === "security") {
+        settings.signin_notify_enabled = String(signInNotifyEnabled)
+        settings.signin_notify_failed_enabled = String(signInNotifyFailed)
+        settings.signin_notify_recipient = signInNotifyRecipient
+        settings.signin_notify_full_ip = String(signInNotifyFullIp)
       }
 
       const res = await fetch("/api/settings", {
@@ -177,10 +196,28 @@ export default function SettingsPage() {
     }
   }
 
+  const handleTestAlert = async () => {
+    setTestAlertLoading(true)
+    try {
+      const res = await fetch("/api/signin-notify/test", { method: "POST" })
+      const data = await res.json()
+      if (res.ok && data.sent) {
+        alert(`Test sign-in alert sent to ${data.recipient}`)
+      } else {
+        alert(data.hint || data.error || "Failed to send test alert")
+      }
+    } catch {
+      alert("Failed to send test alert")
+    } finally {
+      setTestAlertLoading(false)
+    }
+  }
+
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
     { key: "app", label: "App Settings", icon: <Settings className="w-4 h-4" /> },
     { key: "sms", label: "SMS Gateway", icon: <MessageSquare className="w-4 h-4" /> },
     { key: "email", label: "Email", icon: <Mail className="w-4 h-4" /> },
+    { key: "security", label: "Sign-in Alerts", icon: <ShieldCheck className="w-4 h-4" /> },
   ]
 
   if (loading) {
@@ -456,6 +493,98 @@ export default function SettingsPage() {
                 disabled={!emailEnabled}
               >
                 Send Test Report
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {tab === "security" && (
+        <Card className="p-6 max-w-2xl">
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">Sign-in Alerts</h3>
+          <div className="space-y-4">
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              Email the administrator every time someone signs in — staff web app, member portal or
+              the mobile app. Each alert shows the user, the platform, browser/device details, the
+              sign-in time with timezone, a masked IP address and the approximate location.
+            </p>
+
+            <div className="flex items-center gap-3">
+              <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                Email on every successful sign-in
+              </label>
+              <button
+                onClick={() => setSignInNotifyEnabled(!signInNotifyEnabled)}
+                className={`relative w-11 h-6 rounded-full transition-colors ${
+                  signInNotifyEnabled ? "bg-[var(--color-primary)]" : "bg-gray-300 dark:bg-gray-600"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${
+                    signInNotifyEnabled ? "translate-x-5" : ""
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                Also email failed sign-in attempts
+              </label>
+              <button
+                onClick={() => setSignInNotifyFailed(!signInNotifyFailed)}
+                className={`relative w-11 h-6 rounded-full transition-colors ${
+                  signInNotifyFailed ? "bg-[var(--color-primary)]" : "bg-gray-300 dark:bg-gray-600"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${
+                    signInNotifyFailed ? "translate-x-5" : ""
+                  }`}
+                />
+              </button>
+            </div>
+
+            <Input
+              label="Alert recipient"
+              type="email"
+              value={signInNotifyRecipient}
+              onChange={(e) => setSignInNotifyRecipient(e.target.value)}
+              placeholder="admin@example.com"
+              hint="Leave empty to use the report recipients on the Email tab. Uses the same SMTP settings as reports."
+            />
+
+            <div className="flex items-center gap-3">
+              <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                Show full IP address in alerts
+              </label>
+              <button
+                onClick={() => setSignInNotifyFullIp(!signInNotifyFullIp)}
+                className={`relative w-11 h-6 rounded-full transition-colors ${
+                  signInNotifyFullIp ? "bg-[var(--color-primary)]" : "bg-gray-300 dark:bg-gray-600"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform ${
+                    signInNotifyFullIp ? "translate-x-5" : ""
+                  }`}
+                />
+              </button>
+            </div>
+
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Off by default for privacy (the last part of the IP is hidden). Alerts are throttled
+              to one email per user, platform and IP per minute, never contain passwords or tokens,
+              and follow the same settings as the daily report email.
+            </p>
+
+            <div className="flex justify-end pt-4 border-t border-gray-200 dark:border-gray-700">
+              <Button
+                variant="outline"
+                onClick={handleTestAlert}
+                loading={testAlertLoading}
+              >
+                Send Test Alert
               </Button>
             </div>
           </div>

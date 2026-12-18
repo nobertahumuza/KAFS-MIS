@@ -26,6 +26,9 @@ export default function LoginPage() {
         username,
         password,
         redirect: false,
+        // Tells the server this sign-in came from the staff web app so the
+        // shared sign-in alert email can name the platform (see sign-in-notify).
+        source: "web-app",
       })
 
       if (result?.error) {

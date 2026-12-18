@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import prisma from "@/lib/prisma"
+import { eventFromHeaders, notifySignIn } from "@/lib/sign-in-notify"
 
 export async function POST(request: NextRequest) {
   try {
@@ -40,6 +41,23 @@ export async function POST(request: NextRequest) {
     if (!member) {
       return NextResponse.json({ error: "Invalid member code or phone number" }, { status: 401 })
     }
+
+    // Shared sign-in alert (website). The portal page marks the real login
+    // with `event: "login"`; the background refresh after a repayment omits
+    // it, so members are not mailed on every data reload. Started here so
+    // the mail goes out while the summary queries below run, then awaited
+    // before the response - serverless can freeze un-awaited work.
+    const signInAlert =
+      body.event === "login"
+        ? notifySignIn(
+            eventFromHeaders(request.headers, member.memberCode, {
+              source: "web",
+              displayName: member.farmerName,
+              email: member.email || undefined,
+            }),
+            "success"
+          )
+        : null
 
     const lastSavings = await prisma.savingsLedger.findFirst({
       where: { memberId: member.id },
@@ -140,6 +158,8 @@ export async function POST(request: NextRequest) {
         status: true,
       },
     })
+
+    if (signInAlert) await signInAlert
 
     return NextResponse.json({
       member,

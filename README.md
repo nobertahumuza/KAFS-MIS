@@ -12,6 +12,7 @@ fixed and joint accounts, and a member self-service portal.
 | **Hosting** | Netlify (Next.js Runtime) — auto-deploys `main` |
 | **Database** | PostgreSQL (Neon) |
 | **Backups** | Nightly AES-256 dumps — see [docs/BACKUP.md](docs/BACKUP.md) |
+| **Sign-in alerts** | Email on every sign-in (web app, portal, mobile) — see [docs/SIGN-IN-NOTIFICATIONS.md](docs/SIGN-IN-NOTIFICATIONS.md) |
 | **Deployment runbook** | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 | **Contributing** | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
@@ -163,4 +164,5 @@ Useful to know before extending the system:
 
 - [Deployment & hosting](docs/DEPLOYMENT.md)
 - [Backup & restore runbook](docs/BACKUP.md)
+- [Sign-in alert emails](docs/SIGN-IN-NOTIFICATIONS.md)
 - [Contributing](CONTRIBUTING.md)

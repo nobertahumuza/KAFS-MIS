@@ -26,9 +26,18 @@ import { getToken } from "next-auth/jwt"
  *                                    while CRON_SECRET is unset. Set
  *                                    CRON_SECRET in production so only the
  *                                    scheduler can trigger them.
+ *  - "/api/signin-notify"            EXACT path only: the mobile app's
+ *                                    sign-in reporting endpoint, which
+ *                                    authenticates itself with the
+ *                                    SIGN_IN_NOTIFY_TOKEN shared secret.
+ *                                    "/api/signin-notify/test" is NOT public
+ *                                    (it requires the staff session).
  */
 
 const PUBLIC_PAGES = new Set(["/", "/login", "/unauthorized", "/member-portal"])
+
+/** Self-authenticating endpoints: public on the exact path, no sub-paths. */
+const PUBLIC_API_EXACT = new Set(["/api/signin-notify"])
 
 const PUBLIC_API_PREFIXES = [
   "/api/auth",
@@ -38,6 +47,7 @@ const PUBLIC_API_PREFIXES = [
 
 function isPublic(pathname: string) {
   if (PUBLIC_PAGES.has(pathname)) return true
+  if (PUBLIC_API_EXACT.has(pathname)) return true
   return PUBLIC_API_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   )

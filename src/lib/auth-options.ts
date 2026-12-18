@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials"
 import bcrypt from "bcryptjs"
 import prisma from "@/lib/prisma"
 import { authError } from "@/lib/auth-errors"
+import { eventFromCredentials, notifySignIn } from "@/lib/sign-in-notify"
 
 declare module "next-auth" {
   interface User {
@@ -58,6 +59,13 @@ export const authOptions: NextAuthOptions = {
         const locked = lockoutMessage(accountKey, ipKey, now)
         if (locked) {
           await auditLockout(locked, ip)
+          // A blocked attempt is still a failed sign-in: report it through
+          // the shared mailer (only when "failed sign-ins" is enabled in
+          // Settings -> Sign-in Alerts; throttling collapses repeat hits).
+          await notifySignIn(
+            { ...eventFromCredentials(credentials, req?.headers, username), reason: locked },
+            "failure"
+          )
           throw authError(locked)
         }
 
@@ -75,6 +83,18 @@ export const authOptions: NextAuthOptions = {
           // mistyped a few times should not inherit a half-spent window.
           loginFailures.delete(accountKey)
           loginFailures.delete(ipKey)
+          // Sign-in alert for management: website / web app / mobile all
+          // arrive here (the platform sends its `source` plus device fields
+          // in the login payload - see eventFromCredentials). Awaited on
+          // purpose: on serverless, un-awaited work can be frozen before the
+          // mail ever leaves, and the whole call is hard-capped in time.
+          await notifySignIn(
+            eventFromCredentials(credentials, req?.headers, username, {
+              displayName: result.user.fullName,
+              role: result.user.role,
+            }),
+            "success"
+          )
           return {
             id: String(result.user.id),
             username: result.user.username,
@@ -86,6 +106,18 @@ export const authOptions: NextAuthOptions = {
         // Real credential failure - count it, then tell the caller if that
         // attempt is what pushed them over the limit.
         const message = registerFailure(accountKey, ipKey, ip, now, result.status)
+        await notifySignIn(
+          {
+            ...eventFromCredentials(credentials, req?.headers, username),
+            reason:
+              result.status === "unknown-user"
+                ? "unknown username"
+                : result.status === "inactive"
+                  ? "account is inactive"
+                  : "incorrect password",
+          },
+          "failure"
+        )
         if (message) {
           await auditLockout(message, ip)
           throw authError(message)

@@ -210,11 +210,14 @@ export default function MemberPortalPage() {
     }
   }
 
-  const fetchMemberData = useCallback(async (code: string, phone: string) => {
+  const fetchMemberData = useCallback(async (code: string, phone: string, event?: "login") => {
     const res = await fetch("/api/member-portal", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ memberCode: code, phoneNumber: phone }),
+      // `event: "login"` marks the real sign-in so the server can send the
+      // shared sign-in alert email once; background refreshes (after a
+      // repayment) omit it and stay silent.
+      body: JSON.stringify({ memberCode: code, phoneNumber: phone, ...(event ? { event } : {}) }),
     })
     if (!res.ok) throw new Error("Login failed")
     return res.json()
@@ -225,7 +228,7 @@ export default function MemberPortalPage() {
     setLoginError("")
     setLoginLoading(true)
     try {
-      const d = await fetchMemberData(memberCode.trim(), phoneNumber.trim())
+      const d = await fetchMemberData(memberCode.trim(), phoneNumber.trim(), "login")
       setData(d)
       setLoggedIn(true)
       setTimeout(() => {
