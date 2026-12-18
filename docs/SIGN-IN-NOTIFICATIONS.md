@@ -87,7 +87,7 @@ Resolution order:
 
 - **Never breaks a sign-in.** Every path is wrapped; failures are logged as a
   console warning and reported as `{ sent: false, skipped: … }`.
-- **Bounded latency.** The whole call is hard-capped at 3 s (SMTP timeouts,
+- **Bounded latency.** The whole call is hard-capped at 6 s (SMTP timeouts,
   1.5 s geolocation timeout) and is *awaited* before the response is returned,
   because un-awaited work can be frozen mid-send on serverless.
 - **Throttled.** The same (username, platform, IP) within

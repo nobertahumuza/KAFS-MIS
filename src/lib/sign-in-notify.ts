@@ -81,10 +81,19 @@ export const SIGN_IN_NOTIFY_SETTING_KEYS = {
   fullIp: "signin_notify_full_ip",
 } as const
 
-/** Hard cap on the whole notify() call so login latency stays bounded. */
-const NOTIFY_BUDGET_MS = 3000
+/**
+ * Hard cap on the whole notify() call so login latency stays bounded.
+ *
+ * 6s, not 3s: the very first sign-in after a cold start pays the Prisma pool
+ * setup, the geo lookup and the SMTP handshake in one shot, and a 3s cap was
+ * observed abandoning that first alert (measured live: first probe hit the
+ * cap, the warm retry delivered). It must also stay above GEO_TIMEOUT_MS +
+ * SMTP_TIMEOUT_MS, otherwise the budget always wins and the inner timeouts
+ * are dead code. Worst case is still bounded; a warm send is ~1s.
+ */
+const NOTIFY_BUDGET_MS = 6000
 const GEO_TIMEOUT_MS = 1500
-const SMTP_TIMEOUT_MS = 5000
+const SMTP_TIMEOUT_MS = 4000
 const GEO_CACHE_TTL_MS = 24 * 60 * 60 * 1000
 const DEFAULT_THROTTLE_SECONDS = 60
 
